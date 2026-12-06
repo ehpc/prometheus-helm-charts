@@ -1,0 +1,43 @@
+name: Kube Prometheus hack audit
+on:
+  pull_request:
+    paths:
+      - 'charts/kube-prometheus-stack/hack/requirements.txt'
+      - 'charts/kube-prometheus-stack/hack/*.py'
+      - '.github/workflows/kube-prometheus-hack-audit.yml'
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /charts/kube-prometheus-stack/hack/requirements.txt
+            /charts/kube-prometheus-stack/hack/sync_grafana_dashboards.py
+            /charts/kube-prometheus-stack/hack/sync_prometheus_rules.py
+            /charts/kube-prometheus-stack/hack/test_sync_http.py
+      - name: Verify excluded credential fixtures
+        run: |
+          test ! -e .env
+          test ! -e charts/alertmanager-snmp-notifier/ci/secret-values.yaml
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Install maintenance dependencies in isolation
+        run: |
+          python -m venv "$RUNNER_TEMP/hack-env"
+          "$RUNNER_TEMP/hack-env/bin/python" -m pip install --upgrade pip setuptools
+          "$RUNNER_TEMP/hack-env/bin/python" -m pip install -r charts/kube-prometheus-stack/hack/requirements.txt
+      - name: Exercise maintenance HTTP consumers
+        run: |
+          "$RUNNER_TEMP/hack-env/bin/python" -m unittest discover -s charts/kube-prometheus-stack/hack -p test_sync_http.py
+      - name: Audit installed maintenance dependency tree
+        run: |
+          python -m venv "$RUNNER_TEMP/audit-env"
+          "$RUNNER_TEMP/audit-env/bin/python" -m pip install pip-audit
+          "$RUNNER_TEMP/audit-env/bin/pip-audit" --path "$RUNNER_TEMP/hack-env/lib/python3.13/site-packages"
+
