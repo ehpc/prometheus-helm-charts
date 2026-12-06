@@ -14,6 +14,16 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /charts/kube-prometheus-stack/hack/requirements.txt
+            /charts/kube-prometheus-stack/hack/sync_grafana_dashboards.py
+            /charts/kube-prometheus-stack/hack/sync_prometheus_rules.py
+            /charts/kube-prometheus-stack/hack/test_sync_http.py
+      - name: Verify excluded credential fixtures
+        run: |
+          test ! -e .env
+          test ! -e charts/alertmanager-snmp-notifier/ci/secret-values.yaml
       - uses: actions/setup-python@v5
         with:
           python-version: '3.13'
@@ -30,3 +40,4 @@ jobs:
           python -m venv "$RUNNER_TEMP/audit-env"
           "$RUNNER_TEMP/audit-env/bin/python" -m pip install pip-audit
           "$RUNNER_TEMP/audit-env/bin/pip-audit" --path "$RUNNER_TEMP/hack-env/lib/python3.13/site-packages"
+
